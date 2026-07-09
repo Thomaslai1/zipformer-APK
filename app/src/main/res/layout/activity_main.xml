@@ -37,9 +37,5 @@
         android:text="等待识别..."
         android:textColor="#EAF2F8"
         android:textSize="22sp" />
-	<ImageView
-    android:id="@+id/canvasView"
-    android:layout_width="1dp"
-    android:layout_height="1dp"
-    android:visibility="gone" />
+
 </LinearLayout>

@@ -1,88 +1,134 @@
 package com.rockchip.gpadc.demo;
 
-import android.Manifest;
 import android.app.Activity;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.os.Build;
+import android.content.res.AssetManager;
 import android.os.Bundle;
-import android.support.annotation.NonNull;
-import android.support.v4.app.ActivityCompat;
-import android.support.v4.content.ContextCompat;
-import android.util.Log;
-import android.view.Gravity;
-import android.widget.Toast;
+import android.view.View;
+import android.widget.Button;
+import android.widget.TextView;
 
-import java.lang.reflect.Method;
+import com.rockchip.gpadc.demo.zipformer.ZipformerWrapper;
 
-public class MainActivity extends Activity
-        implements ActivityCompat.OnRequestPermissionsResultCallback {
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
-    String[] permissions = new String[]{
-            Manifest.permission.CAMERA,
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
-    };
+public class MainActivity extends Activity {
+    private TextView resultText;
+    private Button runTestButton;
+    private ZipformerWrapper zipformerWrapper;
 
+    private static final String ASSET_DIR = "zipformer";
+    private static final String ENCODER = "encoder-epoch-99-avg-1.rknn";
+    private static final String DECODER = "decoder-epoch-99-avg-1.rknn";
+    private static final String JOINER = "joiner-epoch-99-avg-1.rknn";
+    private static final String VOCAB = "vocab.txt";
+    private static final String TEST_WAV = "test.wav";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        checkPermissions();
+        setContentView(R.layout.activity_main);
+
+        resultText = (TextView) findViewById(R.id.resultText);
+        runTestButton = (Button) findViewById(R.id.runTestButton);
+        zipformerWrapper = new ZipformerWrapper();
+
+        runTestButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                runBuiltinTest();
+            }
+        });
     }
 
-    /**
-     * 申请权限
-     */
-    private void checkPermissions(){
-        //如果系统大于android6.0，进行动态权限申请
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            int i = ContextCompat.checkSelfPermission(this, permissions[0]);
-            int l = ContextCompat.checkSelfPermission(this, permissions[1]);
-            int m = ContextCompat.checkSelfPermission(this, permissions[2]);
-            if (i != PackageManager.PERMISSION_GRANTED ||
-                    l != PackageManager.PERMISSION_GRANTED ||
-                    m != PackageManager.PERMISSION_GRANTED) {
-                // 如果有权限没有授予，就去提示用户请求
-                startRequestPermission();
-            } else {
-                startCamera();
+    private void runBuiltinTest() {
+        runTestButton.setEnabled(false);
+        resultText.setText("正在拷贝模型并初始化，请稍等...");
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String result = runZipformerOnTestWav();
+
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        resultText.setText(result);
+                        runTestButton.setEnabled(true);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private String runZipformerOnTestWav() {
+        try {
+            File modelDir = new File(getFilesDir(), "zipformer");
+            if (!modelDir.exists() && !modelDir.mkdirs()) {
+                return "ERROR: create model dir failed: " + modelDir.getAbsolutePath();
             }
 
-        } else {
-            startCamera();
+            File encoder = copyAssetIfNeeded(ENCODER, modelDir);
+            File decoder = copyAssetIfNeeded(DECODER, modelDir);
+            File joiner = copyAssetIfNeeded(JOINER, modelDir);
+            File vocab = copyAssetIfNeeded(VOCAB, modelDir);
+            File testWav = copyAssetIfNeeded(TEST_WAV, modelDir);
+
+            int ret = zipformerWrapper.init(
+                    encoder.getAbsolutePath(),
+                    decoder.getAbsolutePath(),
+                    joiner.getAbsolutePath(),
+                    vocab.getAbsolutePath());
+
+            if (ret != 0) {
+                return "ERROR: init failed, ret=" + ret + ", " + zipformerWrapper.lastError();
+            }
+
+            String text = zipformerWrapper.recognizeFile(testWav.getAbsolutePath());
+            return "Zipformer output:\n" + text;
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    private File copyAssetIfNeeded(String assetName, File dstDir) throws Exception {
+        File dst = new File(dstDir, assetName);
+        if (dst.exists() && dst.length() > 0) {
+            return dst;
         }
 
+        AssetManager assetManager = getAssets();
+        InputStream input = null;
+        FileOutputStream output = null;
+
+        try {
+            input = assetManager.open(ASSET_DIR + "/" + assetName);
+            output = new FileOutputStream(dst);
+
+            byte[] buffer = new byte[1024 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+
+            output.flush();
+            return dst;
+        } finally {
+            if (output != null) {
+                output.close();
+            }
+            if (input != null) {
+                input.close();
+            }
+        }
     }
 
-    /**
-     * 通过权限列表，提示用户赋予或禁止当前还未拥有的权限
-     */
-    private void startRequestPermission() {
-        ActivityCompat.requestPermissions(this, permissions, 321);
-    }
     @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        Log.d("yolo", "onRequestPermissionsResult:"+requestCode);
-        if (requestCode == 321) {
-            Log.d("yolo", "onRequestPermissionsResult");
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (grantResults[0] != PackageManager.PERMISSION_GRANTED) {
-                    //如果没有获取权限，那么可以提示用户去设置界面--->应用权限开启权限
-                    Toast toast = Toast.makeText(this, "请从设置界面开启权限", Toast.LENGTH_LONG);
-                    toast.setGravity(Gravity.CENTER, 0, 0);
-                    toast.show();
-                    finish();
-                } else {
-                    startCamera();
-                }
-            }
+    protected void onDestroy() {
+        if (zipformerWrapper != null) {
+            zipformerWrapper.release();
         }
-    }
-
-    private void startCamera() {
-        Intent intent = new Intent(this, CameraPreviewActivity.class);
-        startActivity(intent);
+        super.onDestroy();
     }
 }
