@@ -42,27 +42,4 @@
     android:layout_width="1dp"
     android:layout_height="1dp"
     android:visibility="gone" />
-<TextView
-    android:id="@+id/fps_num1"
-    android:layout_width="1dp"
-    android:layout_height="1dp"
-    android:visibility="gone" />
-
-<TextView
-    android:id="@+id/fps_num2"
-    android:layout_width="1dp"
-    android:layout_height="1dp"
-    android:visibility="gone" />
-
-<TextView
-    android:id="@+id/fps_num3"
-    android:layout_width="1dp"
-    android:layout_height="1dp"
-    android:visibility="gone" />
-
-<TextView
-    android:id="@+id/fps_num4"
-    android:layout_width="1dp"
-    android:layout_height="1dp"
-    android:visibility="gone" />
 </LinearLayout>
