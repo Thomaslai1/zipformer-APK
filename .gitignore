@@ -11,4 +11,6 @@ app/.cxx
 app/.externalNativeBuild
 app/build
 app/app.iml
-app/release
+app/releaseapp/src/main/assets/zipformer/decoder-epoch-99-avg-1.rknn
+app/src/main/assets/zipformer/encoder-epoch-99-avg-1.rknn
+app/src/main/assets/zipformer/joiner-epoch-99-avg-1.rknn
